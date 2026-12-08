@@ -12,6 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <cstdlib>
+#include <cstring>
+
 #include "gtest/gtest.h"
 
 #include "./allocator_testing_utils.h"
@@ -251,4 +254,26 @@ TEST(test_split, split_last) {
   EXPECT_STREQ("world", tokens8.data[1]);
   ret = rcutils_string_array_fini(&tokens8);
   ASSERT_EQ(RCUTILS_RET_OK, ret);
+}
+
+// Fills new memory with non-zero bytes, so a missing terminator is visible
+static void * poisoning_allocate(size_t size, void * state)
+{
+  (void)state;
+  void * memory = malloc(size);
+  if (nullptr != memory) {
+    memset(memory, 'x', size);
+  }
+  return memory;
+}
+
+TEST(test_split, split_last_repeated_leading_delimiter) {
+  rcutils_allocator_t allocator = rcutils_get_default_allocator();
+  allocator.allocate = poisoning_allocate;
+  rcutils_string_array_t tokens = rcutils_get_zero_initialized_string_array();
+  ASSERT_EQ(RCUTILS_RET_OK, rcutils_split_last("//a", '/', allocator, &tokens));
+  ASSERT_EQ(2u, tokens.size);
+  EXPECT_EQ('\0', tokens.data[0][0]);
+  EXPECT_STREQ("a", tokens.data[1]);
+  EXPECT_EQ(RCUTILS_RET_OK, rcutils_string_array_fini(&tokens));
 }
