@@ -2000,3 +2000,25 @@ TEST(test_string_map, partial_allocation_failures)
     ASSERT_EQ(ret, RCUTILS_RET_OK);
   }
 }
+
+TEST(test_string_map, shrink_after_unset_keeps_entries) {
+  rcutils_string_map_t string_map = rcutils_get_zero_initialized_string_map();
+  ASSERT_EQ(
+    RCUTILS_RET_OK, rcutils_string_map_init(&string_map, 4, rcutils_get_default_allocator()));
+  OSRF_TESTING_TOOLS_CPP_SCOPE_EXIT(
+  {
+    EXPECT_EQ(RCUTILS_RET_OK, rcutils_string_map_fini(&string_map));
+  });
+  ASSERT_EQ(RCUTILS_RET_OK, rcutils_string_map_set(&string_map, "a", "1"));
+  ASSERT_EQ(RCUTILS_RET_OK, rcutils_string_map_set(&string_map, "b", "2"));
+  ASSERT_EQ(RCUTILS_RET_OK, rcutils_string_map_set(&string_map, "c", "3"));
+  ASSERT_EQ(RCUTILS_RET_OK, rcutils_string_map_unset(&string_map, "a"));
+
+  ASSERT_EQ(RCUTILS_RET_OK, rcutils_string_map_reserve(&string_map, 2));
+
+  EXPECT_STREQ("2", rcutils_string_map_get(&string_map, "b"));
+  EXPECT_STREQ("3", rcutils_string_map_get(&string_map, "c"));
+  size_t capacity = 0;
+  EXPECT_EQ(RCUTILS_RET_OK, rcutils_string_map_get_capacity(&string_map, &capacity));
+  EXPECT_EQ(2u, capacity);
+}

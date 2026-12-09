@@ -160,6 +160,22 @@ rcutils_string_map_reserve(rcutils_string_map_t * string_map, size_t capacity)
     // set the capacity to the current size instead
     return rcutils_string_map_reserve(string_map, string_map->impl->size);
   }
+  // Unset leaves holes, so move the entries to the front before the array gets smaller
+  if (capacity < string_map->impl->capacity) {
+    key_value_pair_t * pairs = string_map->impl->key_value_pairs;
+    size_t next_free = 0;
+    for (size_t i = 0; i < string_map->impl->capacity; ++i) {
+      if (NULL == pairs[i].key) {
+        continue;
+      }
+      if (i != next_free) {
+        pairs[next_free] = pairs[i];
+        pairs[i].key = NULL;
+        pairs[i].value = NULL;
+      }
+      ++next_free;
+    }
+  }
   if (capacity == string_map->impl->capacity) {
     // if requested capacity is equal to the current capacity, nothing to do
     return RCUTILS_RET_OK;
