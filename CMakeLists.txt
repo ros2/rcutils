@@ -163,6 +163,14 @@ if(BUILD_TESTING)
     TIMEOUT 10
   )
 
+  ament_add_gtest(test_logging_format_string test/test_logging_format_string.cpp)
+  if(TARGET test_logging_format_string)
+    target_link_libraries(test_logging_format_string
+      ${PROJECT_NAME}
+      ament_cmake_ros_core::ament_ros_defaults
+    )
+  endif()
+
   ament_add_gmock(test_logging_macros test/test_logging_macros.cpp)
   target_link_libraries(test_logging_macros
     ${PROJECT_NAME}
