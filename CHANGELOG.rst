@@ -2,8 +2,8 @@
 Changelog for package rcutils
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+7.1.5 (2026-12-09)
+------------------
 * Terminate the first token of rcutils_split_last with repeated leading delimiters (`#618 <https://github.com/ros2/rcutils/issues/618>`_) (`#621 <https://github.com/ros2/rcutils/issues/621>`_)
   For input like "//a" the length underflowed to zero and the token was never written.
   (cherry picked from commit f873646daf3d460bb1faea4a243cfaaf135e31db)
