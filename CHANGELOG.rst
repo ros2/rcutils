@@ -2,6 +2,42 @@
 Changelog for package rcutils
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Keep all entries when shrinking a string map (`#619 <https://github.com/ros2/rcutils/issues/619>`_)
+  Unset leaves holes, so shrinking could cut off entries past the new capacity.
+* Fix log output format parsing and unknown severities (`#617 <https://github.com/ros2/rcutils/issues/617>`_)
+  An unknown escape sequence read outside the format string or dropped the rest of it, a shorter format kept the tail of the previous one, and formatting an unknown severity crashed.
+* Terminate the first token of rcutils_split_last with repeated leading delimiters (`#618 <https://github.com/ros2/rcutils/issues/618>`_)
+  For input like "//a" the length underflowed to zero and the token was never written.
+* Fix signed overflow in sha256_transform (`#612 <https://github.com/ros2/rcutils/issues/612>`_)
+  The message bytes were promoted to int before being shifted, so a byte
+  >= 0x80 shifted left by 24 overflowed a signed int, which is undefined
+  behavior (found with UndefinedBehaviorSanitizer). Shift them as
+  uint32_t.
+* Stop warning about RCUTILS_CONSOLE_STDOUT_LINE_BUFFERED (`#614 <https://github.com/ros2/rcutils/issues/614>`_)
+  `RCUTILS_CONSOLE_STDOUT_LINE_BUFFERED` has been ignored since
+  https://github.com/ros2/rcutils/pull/196 (Foxy) in favor of
+  `RCUTILS_LOGGING_USE_STDOUT` and `RCUTILS_LOGGING_BUFFERED_STREAM`, with
+  a warning when it is set. Remove the warning, and stop setting it for
+  tests.
+* Make fault injection messages opt-in via RCUTILS_FAULT_INJECTION_VERBOSE (`#611 <https://github.com/ros2/rcutils/issues/611>`_)
+  * Make fault injection messages opt-in via RCUTILS_FAULT_INJECTION_VERBOSE
+  RCUTILS_FAULT_INJECTION_MAYBE_RETURN_ERROR and RCUTILS_FAULT_INJECTION_MAYBE_FAIL
+  unconditionally printed "<file>:<line> Injecting fault and ..." to stdout for
+  every injected fault. Fault injection tests inject thousands of faults, so this
+  produced ~10k lines per CI run (rcl_action, rcl, rcl_lifecycle, ...).
+  Only print when RCUTILS_FAULT_INJECTION_VERBOSE=1, so the message is still
+  available for finding which injection point fired when debugging a crash.
+  * Simplify: fold verbose check and printf into _rcutils_fault_injection_log
+  ---------
+* Remove custom ament_cppcheck usage. (`#610 <https://github.com/ros2/rcutils/issues/610>`_)
+  ament_cppcheck has been effectively dead since 2022, when it was disabled for
+  the 2.x versions having very long scan times.  We haven't seemed to miss it
+  in the intervening 4 years, so I think it is time to stop using it at all.
+  Remove the custom ament_cppcheck setup in this repository.
+* Contributors: Chris Lalancette, Christophe Bedard, Michael Carroll
+
 7.2.3 (2026-10-23)
 ------------------
 * Speed up shared library path lookup on macOS (`#609 <https://github.com/ros2/rcutils//issues/609>`_)
