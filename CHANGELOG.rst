@@ -2,6 +2,14 @@
 Changelog for package rcutils
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Terminate the first token of rcutils_split_last with repeated leading delimiters (`#618 <https://github.com/ros2/rcutils/issues/618>`_) (`#621 <https://github.com/ros2/rcutils/issues/621>`_)
+  For input like "//a" the length underflowed to zero and the token was never written.
+  (cherry picked from commit f873646daf3d460bb1faea4a243cfaaf135e31db)
+* Only use the bundled stdatomic.h on Clang without c_atomic (`#613 <https://github.com/ros2/rcutils/issues/613>`_)
+* Contributors: David Laseca Perez, Michael Carroll
+
 7.1.4 (2026-10-23)
 ------------------
 * Fix date_time_with_ms millisecond formatting (`#570 <https://github.com/ros2/rcutils//issues/570>`_) (`#608 <https://github.com/ros2/rcutils//issues/608>`_)
