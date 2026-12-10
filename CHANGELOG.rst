@@ -2,8 +2,8 @@
 Changelog for package rcutils
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+7.2.4 (2026-12-09)
+------------------
 * Keep all entries when shrinking a string map (`#619 <https://github.com/ros2/rcutils/issues/619>`_)
   Unset leaves holes, so shrinking could cut off entries past the new capacity.
 * Fix log output format parsing and unknown severities (`#617 <https://github.com/ros2/rcutils/issues/617>`_)
