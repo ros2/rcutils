@@ -32,7 +32,10 @@ rcutils_strdup(const char * str, rcutils_allocator_t allocator)
 {
   RCUTILS_CAN_RETURN_WITH_ERROR_OF(NULL);
 
-  return rcutils_strndup(str, SIZE_MAX, allocator);
+  if (NULL == str) {
+    return NULL;
+  }
+  return rcutils_strndup(str, strlen(str), allocator);
 }
 
 char *
@@ -46,6 +49,10 @@ rcutils_strndup(const char * str, size_t max_length, rcutils_allocator_t allocat
   RCUTILS_CHECK_ALLOCATOR(&allocator, return NULL);
   const char * p = memchr(str, '\0', max_length);
   size_t string_length = p == NULL ? max_length : (size_t)(p - str);
+  if (SIZE_MAX == string_length) {
+    // No room for the null terminator: string_length + 1 would wrap to 0.
+    return NULL;
+  }
   char * new_string = allocator.allocate(string_length + 1, allocator.state);
   if (NULL == new_string) {
     return NULL;
