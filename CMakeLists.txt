@@ -345,9 +345,11 @@ if(BUILD_TESTING)
   ament_add_gtest(test_strdup
     test/test_strdup.cpp
   )
+  ament_add_test_label(test_strdup mimick)
   if(TARGET test_strdup)
     target_link_libraries(test_strdup
       ${PROJECT_NAME}
+      mimick
       ament_cmake_ros_core::ament_ros_defaults
     )
   endif()

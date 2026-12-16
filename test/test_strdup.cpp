@@ -18,6 +18,7 @@
 #include <string>
 
 #include "./allocator_testing_utils.h"
+#include "./mocking_utils/patch.hpp"
 #include "rcutils/allocator.h"
 #include "rcutils/strdup.h"
 
@@ -37,6 +38,46 @@ TEST(test_strdup, nominal) {
     EXPECT_STREQ(empty.c_str(), duped);
     allocator.deallocate(duped, allocator.state);
   }
+}
+
+TEST(test_strdup, various_lengths) {
+  auto allocator = rcutils_get_default_allocator();
+  for (size_t length = 0; length <= 300; ++length) {
+    const std::string str(length, 'a');
+    char * duped = rcutils_strdup(str.c_str(), allocator);
+    ASSERT_NE(nullptr, duped) << "length " << length;
+    EXPECT_STREQ(str.c_str(), duped) << "length " << length;
+    allocator.deallocate(duped, allocator.state);
+  }
+}
+
+// Some memchr() implementations return NULL when the count runs far past the
+// end of the string, although the string is null terminated, as one Windows
+// runtime does for a count of SIZE_MAX (https://github.com/ros2/rcutils/issues/624).
+// Simulate one by making memchr() in rcutils never find the null terminator.
+TEST(test_strdup, memchr_misses_null_terminator) {
+  auto allocator = rcutils_get_default_allocator();
+  const std::string str(300, 'a');
+  char * duped = nullptr;
+  char * nduped = nullptr;
+  {
+    auto mock = mocking_utils::make_patch<__COUNTER__, void *(const void *, int, size_t)>(
+      "memchr@lib:rcutils",
+      [](const void * s, int c, size_t n) -> void * {
+        return const_cast<void *>(memchr(s, c, n));
+      }).then_call(
+      [](const void *, int, size_t) -> void * {
+        return nullptr;
+      });
+    duped = rcutils_strdup(str.c_str(), allocator);
+    nduped = rcutils_strndup(str.c_str(), SIZE_MAX, allocator);
+  }
+  ASSERT_NE(nullptr, duped);
+  EXPECT_STREQ(str.c_str(), duped);
+  allocator.deallocate(duped, allocator.state);
+  // The length would be SIZE_MAX, with no room left for the null terminator.
+  EXPECT_EQ(nullptr, nduped);
+  allocator.deallocate(nduped, allocator.state);
 }
 
 TEST(test_strndup, nominal) {
