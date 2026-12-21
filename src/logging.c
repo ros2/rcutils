@@ -66,6 +66,12 @@
 #define RCUTILS_LOGGING_STREAM_BUFFER_SIZE (0)
 #endif
 
+#ifdef _WIN32
+# define IS_STREAM_A_TTY(stream) (_isatty(_fileno(stream)) != 0)
+#else
+# define IS_STREAM_A_TTY(stream) (isatty(fileno(stream)) != 0)
+#endif
+
 const char * const g_rcutils_log_severity_names[] = {
   [RCUTILS_LOG_SEVERITY_UNSET] = "UNSET",
   [RCUTILS_LOG_SEVERITY_DEBUG] = "DEBUG",
@@ -106,6 +112,10 @@ static int g_rcutils_logging_default_logger_level = 0;
 static FILE * g_output_stream = NULL;
 
 static enum rcutils_colorized_output g_colorized_output = RCUTILS_COLORIZED_OUTPUT_AUTO;
+
+// Whether the console output handler colorizes its output.
+// This is decided once at initialization, from g_colorized_output and g_output_stream.
+static bool g_is_colorized = false;
 
 typedef struct logging_input_s
 {
@@ -765,6 +775,18 @@ rcutils_ret_t rcutils_logging_initialize_with_allocator(rcutils_allocator_t allo
       break;
   }
 
+  // Decide here, once, whether the output is colorized: the output stream does not change
+  // after initialization, so there is no need to check it for every message.
+  if (RCUTILS_COLORIZED_OUTPUT_AUTO == g_colorized_output) {
+    // isatty() sets errno when the stream is not a terminal, which is not an error here.
+    // Logging may be initialized by the first log call, so do not leak it to the caller.
+    const int saved_errno = errno;
+    g_is_colorized = IS_STREAM_A_TTY(g_output_stream);
+    errno = saved_errno;
+  } else {
+    g_is_colorized = (RCUTILS_COLORIZED_OUTPUT_FORCE_ENABLE == g_colorized_output);
+  }
+
   // Check for the environment variable for custom output formatting
   const char * output_format;
   const char * ret_str = rcutils_get_env("RCUTILS_CONSOLE_OUTPUT_FORMAT", &output_format);
@@ -1306,13 +1328,11 @@ rcutils_ret_t rcutils_logging_format_message(
 # define COLOR_RED 4
 # define COLOR_GREEN 2
 # define COLOR_YELLOW 6
-# define IS_STREAM_A_TTY(stream) (_isatty(_fileno(stream)) != 0)
 #else
 # define COLOR_NORMAL "\033[0m"
 # define COLOR_RED "\033[31m"
 # define COLOR_GREEN "\033[32m"
 # define COLOR_YELLOW "\033[33m"
-# define IS_STREAM_A_TTY(stream) (isatty(fileno(stream)) != 0)
 #endif
 
 #define SET_COLOR_WITH_SEVERITY(status, severity, color) \
@@ -1415,7 +1435,6 @@ void rcutils_logging_console_output_handler(
   const char * format, va_list * args)
 {
   rcutils_ret_t status = RCUTILS_RET_OK;
-  bool is_colorized = false;
 
   if (!g_rcutils_logging_initialized) {
     RCUTILS_SAFE_FWRITE_TO_STDERR(
@@ -1436,13 +1455,8 @@ void rcutils_logging_console_output_handler(
       return;
   }
 
-  if (g_colorized_output == RCUTILS_COLORIZED_OUTPUT_FORCE_ENABLE) {
-    is_colorized = true;
-  } else if (g_colorized_output == RCUTILS_COLORIZED_OUTPUT_FORCE_DISABLE) {
-    is_colorized = false;
-  } else {
-    is_colorized = IS_STREAM_A_TTY(g_output_stream);
-  }
+  // Decided at initialization, see rcutils_logging_initialize_with_allocator().
+  const bool is_colorized = g_is_colorized;
 
   char msg_buf[1024] = "";
   rcutils_char_array_t msg_array = {

@@ -14,12 +14,20 @@
 
 #include <gtest/gtest.h>
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
+#include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
 
 #include "osrf_testing_tools_cpp/scope_exit.hpp"
 #include "rcutils/logging.h"
+#include "rcutils/logging_macros.h"
 #include "rcutils/types/char_array.h"
 
 #ifdef _WIN32
@@ -184,3 +192,201 @@ TEST(TestLoggingConsoleOutputHandler, short_file_name_without_path_unchanged) {
   EXPECT_NE(std::string::npos, output.find("bare_file.cpp"))
     << "Expected bare filename in output: " << output;
 }
+
+#ifndef _WIN32
+// The tests below check when the console output handler uses colours.
+// On Windows colours are set through the console API, not written to the stream,
+// so they can only be observed on the other platforms.
+class TestLoggingConsoleColorization : public ::testing::Test
+{
+protected:
+  void SetUp() override
+  {
+    test_unsetenv("RCUTILS_COLORIZED_OUTPUT");
+    test_unsetenv("RCUTILS_LOGGING_USE_STDOUT");
+    fflush(stderr);
+    saved_stderr_ = dup(STDERR_FILENO);
+    ASSERT_NE(-1, saved_stderr_);
+  }
+
+  void TearDown() override
+  {
+    EXPECT_EQ(RCUTILS_RET_OK, rcutils_logging_shutdown());
+    fflush(stderr);
+    if (-1 != saved_stderr_) {
+      dup2(saved_stderr_, STDERR_FILENO);
+      close(saved_stderr_);
+    }
+    for (int fd : opened_fds_) {
+      close(fd);
+    }
+    test_unsetenv("RCUTILS_COLORIZED_OUTPUT");
+  }
+
+  // Make stderr a pipe, which is not a terminal.
+  void redirect_stderr_to_pipe()
+  {
+    int fds[2];
+    ASSERT_EQ(0, pipe(fds));
+    opened_fds_.push_back(fds[0]);
+    opened_fds_.push_back(fds[1]);
+    redirect_stderr(fds[1], fds[0]);
+  }
+
+  // Make stderr a pseudo-terminal.
+  // Returns false if the system cannot provide one.
+  bool redirect_stderr_to_pty()
+  {
+    const int primary_fd = posix_openpt(O_RDWR | O_NOCTTY);
+    if (-1 == primary_fd) {
+      return false;
+    }
+    opened_fds_.push_back(primary_fd);
+    if (0 != grantpt(primary_fd) || 0 != unlockpt(primary_fd)) {
+      return false;
+    }
+    const char * secondary_name = ptsname(primary_fd);
+    if (nullptr == secondary_name) {
+      return false;
+    }
+    const int secondary_fd = open(secondary_name, O_RDWR | O_NOCTTY);
+    if (-1 == secondary_fd) {
+      return false;
+    }
+    opened_fds_.push_back(secondary_fd);
+    if (1 != isatty(secondary_fd)) {
+      return false;
+    }
+    redirect_stderr(secondary_fd, primary_fd);
+    return !HasFatalFailure();
+  }
+
+  // Return what was written to stderr since it was redirected, or since the last call.
+  std::string read_output()
+  {
+    fflush(stderr);
+    std::string output;
+    char buffer[256];
+    ssize_t count;
+    while ((count = read(read_fd_, buffer, sizeof(buffer))) > 0) {
+      output.append(buffer, static_cast<size_t>(count));
+    }
+    return output;
+  }
+
+  static bool has_color(const std::string & output)
+  {
+    return std::string::npos != output.find("\033[");
+  }
+
+private:
+  void redirect_stderr(int write_fd, int read_fd)
+  {
+    fflush(stderr);
+    ASSERT_NE(-1, dup2(write_fd, STDERR_FILENO));
+    // Do not block when reading if nothing was written.
+    const int flags = fcntl(read_fd, F_GETFL);
+    ASSERT_NE(-1, flags);
+    ASSERT_NE(-1, fcntl(read_fd, F_SETFL, flags | O_NONBLOCK));
+    read_fd_ = read_fd;
+  }
+
+  int saved_stderr_ = -1;
+  int read_fd_ = -1;
+  std::vector<int> opened_fds_;
+};
+
+TEST_F(TestLoggingConsoleColorization, no_color_and_errno_unchanged_if_not_a_tty) {
+  ASSERT_NO_FATAL_FAILURE(redirect_stderr_to_pipe());
+
+  // Checking if the stream is a terminal sets errno when it is not one.
+  // That must not be visible to the caller, neither from the initialization ...
+  errno = 0;
+  const rcutils_ret_t ret = rcutils_logging_initialize();
+  const int errno_after_initialize = errno;
+  ASSERT_EQ(RCUTILS_RET_OK, ret);
+  EXPECT_EQ(0, errno_after_initialize);
+
+  // ... nor from logging a message.
+  errno = 0;
+  rcutils_log(nullptr, RCUTILS_LOG_SEVERITY_ERROR, "name", "message %d", 1);
+  const int errno_after_log = errno;
+  EXPECT_EQ(0, errno_after_log);
+
+  const std::string output = read_output();
+  EXPECT_NE(std::string::npos, output.find("message 1")) << output;
+  EXPECT_FALSE(has_color(output)) << output;
+}
+
+TEST_F(TestLoggingConsoleColorization, errno_unchanged_if_first_log_call_initializes) {
+  ASSERT_NO_FATAL_FAILURE(redirect_stderr_to_pipe());
+
+  // The logging macros initialize the logging system if that was not done yet.
+  ASSERT_FALSE(g_rcutils_logging_initialized);
+  errno = 0;
+  RCUTILS_LOG_ERROR_NAMED("name", "message %d", 1);
+  const int errno_after_log = errno;
+  ASSERT_TRUE(g_rcutils_logging_initialized);
+  EXPECT_EQ(0, errno_after_log);
+
+  const std::string output = read_output();
+  EXPECT_NE(std::string::npos, output.find("message 1")) << output;
+  EXPECT_FALSE(has_color(output)) << output;
+}
+
+TEST_F(TestLoggingConsoleColorization, force_color_if_not_a_tty) {
+  ASSERT_NO_FATAL_FAILURE(redirect_stderr_to_pipe());
+  test_setenv("RCUTILS_COLORIZED_OUTPUT", "1");
+  ASSERT_EQ(RCUTILS_RET_OK, rcutils_logging_initialize());
+
+  rcutils_log(nullptr, RCUTILS_LOG_SEVERITY_ERROR, "name", "message %d", 1);
+
+  const std::string output = read_output();
+  EXPECT_NE(std::string::npos, output.find("message 1")) << output;
+  EXPECT_TRUE(has_color(output)) << output;
+}
+
+TEST_F(TestLoggingConsoleColorization, force_no_color_if_a_tty) {
+  if (!redirect_stderr_to_pty()) {
+    ASSERT_FALSE(HasFatalFailure());
+    GTEST_SKIP() << "could not open a pseudo-terminal";
+  }
+  test_setenv("RCUTILS_COLORIZED_OUTPUT", "0");
+  ASSERT_EQ(RCUTILS_RET_OK, rcutils_logging_initialize());
+
+  rcutils_log(nullptr, RCUTILS_LOG_SEVERITY_ERROR, "name", "message %d", 1);
+
+  const std::string output = read_output();
+  EXPECT_NE(std::string::npos, output.find("message 1")) << output;
+  EXPECT_FALSE(has_color(output)) << output;
+}
+
+TEST_F(TestLoggingConsoleColorization, tty_state_is_decided_at_initialization) {
+  ASSERT_NO_FATAL_FAILURE(redirect_stderr_to_pipe());
+  ASSERT_EQ(RCUTILS_RET_OK, rcutils_logging_initialize());
+
+  rcutils_log(nullptr, RCUTILS_LOG_SEVERITY_ERROR, "name", "message %d", 1);
+  std::string output = read_output();
+  EXPECT_NE(std::string::npos, output.find("message 1")) << output;
+  EXPECT_FALSE(has_color(output)) << output;
+
+  if (!redirect_stderr_to_pty()) {
+    ASSERT_FALSE(HasFatalFailure());
+    GTEST_SKIP() << "could not open a pseudo-terminal";
+  }
+
+  // The stream is now a terminal, but that is not looked at again ...
+  rcutils_log(nullptr, RCUTILS_LOG_SEVERITY_ERROR, "name", "message %d", 2);
+  output = read_output();
+  EXPECT_NE(std::string::npos, output.find("message 2")) << output;
+  EXPECT_FALSE(has_color(output)) << output;
+
+  // ... until logging is initialized again.
+  ASSERT_EQ(RCUTILS_RET_OK, rcutils_logging_shutdown());
+  ASSERT_EQ(RCUTILS_RET_OK, rcutils_logging_initialize());
+  rcutils_log(nullptr, RCUTILS_LOG_SEVERITY_ERROR, "name", "message %d", 3);
+  output = read_output();
+  EXPECT_NE(std::string::npos, output.find("message 3")) << output;
+  EXPECT_TRUE(has_color(output)) << output;
+}
+#endif  // _WIN32

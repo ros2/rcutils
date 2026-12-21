@@ -101,6 +101,8 @@ rcutils_ret_t rcutils_logging_allocator_initialize(
  *  - `0`: Don't use colours.
  * If it is unset, colours are used depending if the target stream is a terminal or not.
  * See `isatty` documentation.
+ * This is checked once, during initialization: redirecting the stream afterwards does not
+ * change whether colours are used, until logging is shut down and initialized again.
  *
  * The format string can use these tokens by referencing them in curly brackets,
  * e.g. `"[{severity}] [{name}]: {message} ({function_name}() at {file_name}:{line_number})"`.
