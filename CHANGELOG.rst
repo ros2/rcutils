@@ -2,8 +2,8 @@
 Changelog for package rcutils
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+7.2.5 (2026-12-23)
+------------------
 * Fix backtrace call and variable setting in CMake (`#572 <https://github.com/ros2/rcutils/issues/572>`_)
 * Contributors: Avia Avraham
 
