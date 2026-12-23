@@ -2,6 +2,11 @@
 Changelog for package rcutils
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Fix backtrace call and variable setting in CMake (`#572 <https://github.com/ros2/rcutils/issues/572>`_)
+* Contributors: Avia Avraham
+
 7.2.4 (2026-12-09)
 ------------------
 * Keep all entries when shrinking a string map (`#619 <https://github.com/ros2/rcutils/issues/619>`_)
