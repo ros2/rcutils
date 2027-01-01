@@ -749,8 +749,8 @@ rcutils_ret_t rcutils_logging_initialize_with_allocator(rcutils_allocator_t allo
   }
 
   retval = rcutils_get_env_var_zero_or_one(
-    "RCUTILS_COLORIZED_OUTPUT", "force color",
-    "force no color");
+    "RCUTILS_COLORIZED_OUTPUT", "force no color",
+    "force color");
   switch (retval) {
     case RCUTILS_GET_ENV_ERROR:
       return RCUTILS_RET_INVALID_ARGUMENT;
